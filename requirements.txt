@@ -1,0 +1,11 @@
+# Core (no compilation needed; all pure-python or wheels)
+requests>=2.31.0
+pyyaml>=6.0
+python-dotenv>=1.0.0
+
+# Dashboard is built on the stdlib http.server (no Flask needed) so the bot
+# runs with zero heavy dependencies. Uncomment if you prefer Flask:
+# flask>=3.0.0
+
+# Execution (live scaffold) uses only requests + the chain SDKs you choose to
+# enable later. Nothing here is required for paper mode.
