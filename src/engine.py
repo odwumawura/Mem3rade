@@ -493,16 +493,13 @@ class Engine:
         return stop
 
     # ------------------------------------------------------------------ #
-    # DAILY DIGEST (auto-sent to Telegram at each UTC midnight rollover)
+    # DAILY DIGEST (DB-guarded so it works locally AND on stateless serverless)
     # ------------------------------------------------------------------ #
     def _daily_digest_if_new_day(self) -> None:
         day = time.strftime("%Y%m%d", time.gmtime())
-        if getattr(self, "_digest_day", None) == day:
+        key = f"digest_sent_{day}"
+        if get_risk(self.conn, key, 0.0):
             return
-        first_cycle = self._digest_day is None
-        self._digest_day = day
-        if first_cycle:
-            return   # restart: don't spam a partial-day digest on boot
         try:
             from .stats import compute
             starting = float(self.config.get(
@@ -520,10 +517,28 @@ class Engine:
             else:
                 text = (f"📋 <b>Daily digest</b> (UTC)\nno closed trades in "
                         f"the last 24h · open positions {s['open_positions']}")
-            self.notifier.send(text)
-            logger.info("daily digest sent (trades=%d)", s["closed_trades"])
+            if self.notifier.send(text):
+                set_risk(self.conn, key, 1.0)   # sent — once per UTC day
+                logger.info("daily digest sent (trades=%d)", s["closed_trades"])
         except Exception:
             logger.exception("daily digest failed — continuing")
+
+    # ------------------------------------------------------------------ #
+    # ONE FULL CYCLE (shared by the local loop, bot.py --once and the
+    # Vercel serverless endpoint)
+    # ------------------------------------------------------------------ #
+    def run_cycle(self) -> Dict:
+        self._maybe_reload_env()
+        self._daily_digest_if_new_day()
+        self.manage_open_positions()
+        reports = self.scan_once()
+        set_risk(self.conn, "last_scan_ts", time.time())
+        return {
+            "evaluated": len(reports),
+            "buys": sum(1 for r in reports if r.decision == "BUY"),
+            "open_positions": len(get_open_positions(self.conn)),
+            "mode": self.mode,
+        }
 
     # ------------------------------------------------------------------ #
     # MAIN LOOP
@@ -539,10 +554,7 @@ class Engine:
         ])
         while True:
             try:
-                self._maybe_reload_env()
-                self._daily_digest_if_new_day()
-                self.manage_open_positions()
-                self.scan_once()
+                self.run_cycle()
                 set_risk(self.conn, "last_scan_ts", time.time())
                 # dashboard "scan now" button
                 if get_risk(self.conn, "scan_requested", 0) == 1:

@@ -161,11 +161,13 @@ future AI agents), **ARCHITECTURE.md** (system reference),
 
 ## Deployment (free tier)
 
-The paper experiment can run in the cloud without paying: GitHub Actions
-cron runs one scan cycle every 15 minutes with the DB persisted via cache.
-See **`docs/DEPLOY.md`**. Push needs only a GitHub PAT + repo name saved on
-the dashboard 🔑 keys page — `python scripts/git_push.py` pushes and
-sanitizes the token automatically.
+The paper experiment runs 24/7 at ~1-minute cadence on the free tier:
+**cron-job.org (1-min GET) → Vercel function `/api/cron-run` (one engine
+cycle) → Turso cloud DB → hosted dashboard**. GitHub Actions `scan.yml` is
+a screening fallback only (its scheduler is unreliable — measured hours
+late). Setup steps and the cutover checklist: **`docs/DEPLOY.md`**. Push
+needs only a GitHub PAT + repo name saved on the dashboard 🔑 keys page —
+`python scripts/git_push.py` pushes and sanitizes the token automatically.
 
 ## Layout
 

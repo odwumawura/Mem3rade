@@ -1,68 +1,108 @@
 # DEPLOY.md — free-tier deployment (while developing)
 
-> Goal: run the paper experiment 24/7 without paying. Phase 1 works TODAY
-> with only GitHub. Phase 2 adds a remote dashboard when needed.
+> Goal: run the paper experiment 24/7 at ~1-minute cadence without paying.
+>
+> **Why not GitHub Actions for scheduling?** DYOR (Dec 2026): GitHub's
+> `on.schedule` has a known platform-side reliability problem — median delay
+> was measured at ~8–13 HOURS late, only ~21% of runs landed within 15 min,
+> and queued runs are silently dropped (see CHANGELOG 2026-12-28). Never use
+> it for time-sensitive execution. It is kept only as a screening/alerting
+> fallback (see bottom).
 
-## Phase 1 (active): GitHub Actions as the cron + cloud runner
+## Path A (chosen): Vercel + Turso + cron-job.org
 
-**Architecture:** GitHub Actions scheduled workflow runs `python bot.py
---once` every 15 minutes (one full cycle: exits → discovery → safety →
-entries). The SQLite DB persists between runs via `actions/cache`
-(restore → run → save-back). Telegram alerts and LLM/Helius work because
-keys come from **repo secrets**.
+```
+cron-job.org (every 1 min, GET + secret)
+        │
+        ▼
+Vercel function  /api/cron-run      ← validates CRON_SECRET
+        │                             runs ONE engine cycle
+        ▼                             (exits → discovery → safety → entries)
+Turso cloud DB (libSQL, free tier)  ← same schema as local SQLite
+        │
+        ▼
+Vercel dashboard  /  /api/status …  ← reads the same DB
+        │
+        ▼
+Telegram alerts (same notifier as local)
+```
 
-**Setup (one time, ~3 minutes):**
-1. Put your PAT + repo name on the dashboard 🔑 keys page.
-2. `python scripts/git_push.py` — pushes the code and **sanitizes** the
-   token from git config afterwards.
-3. Add repo secrets (github.com → repo → Settings → Secrets and variables →
-   Actions → New repository secret), one per line below — the SAME values
-   as in your `.env`:
-   - `DEEPSEEK_API_KEY` · `TELEGRAM_BOT_TOKEN` · `TELEGRAM_CHAT_ID` ·
-     `HELIUS_API_KEY` (plus optional `DEEPSEEK_BASE_URL`, `DEEPSEEK_MODEL`)
-4. Repo → Actions → "paper-scan" → **Enable workflow** (scheduled workflows
-   need one manual enable) → "Run workflow" to test.
+- **Turso** = managed libSQL (SQLite over HTTP). Free tier is ample for a
+  paper run (5 GB, plenty of row reads).
+- **Vercel** Hobby hosts the cycle endpoint + the dashboard. A cycle takes
+  ~3–10 s — comfortably inside the 30 s Hobby cap (set in `vercel.json`).
+- **cron-job.org** pings the endpoint every minute (Vercel's own Hobby cron
+  runs only daily — useless here). Overlapping pings are safe: the cycle
+  takes a `cycle_lock_until` single-flight lock in the DB; a second ping
+  while one cycle runs returns `{"skipped": true}`.
 
-**What to expect:**
-- Cadence is ~15 min with GitHub's scheduling delays (±10 min). Exits run
-  on the same cadence — slower than the local 30 s loop, so TP/trail fills
-  lag. Acceptable for paper validation.
-- Telegram alerts arrive per BUY/SELL exactly like locally (no test spam).
-- The dashboard preview stays your window into the run; the cloud copy is
-  headless. Run-2 DB (local) and cloud DB are SEPARATE experiments — don't
-  compare them directly.
-- Repo visibility: **private recommended** (trading logic). Private free
-  tier = 2,000 Actions-minutes/month; ~40 s/run at */15 ≈ 1.4k — fits. If
-  you make it public, minutes are effectively free but the code is visible.
+### Code map (already built)
 
-**Kill switch still governs:** the cloud run obeys the same DB-persisted
-risk state (kill switch, daily cap, cooldowns) — if the local DB said
-"halted", the cloud starts fresh from its own cache; the two DBs are
-independent. If you want ONE shared state, that's Phase 2.
+| Piece | File | Notes |
+|---|---|---|
+| Turso client (sqlite3-compatible shim, HTTP) | `src/db_remote.py` | activated by env vars, zero new deps |
+| Backend dispatch | `src/db.py:get_conn()` | `TURSO_DATABASE_URL` set ⇒ Turso, else local SQLite |
+| Shared one-cycle runner | `src/engine.py:run_cycle()` | used by local loop, `bot.py --once`, and the cloud endpoint |
+| Cycle endpoint | `api/cron-run.py` (+ `api/_lib.py`) | secret-guarded, single-flight |
+| Dashboard + data API | `api/dashboard.py`, `api/*.py` | same payloads as the local server |
+| Routing | `vercel.json` | `/` → dashboard, `/api/scan` → cron-run, 30 s function cap |
 
-## Phase 2 (later, still free): remote dashboard + near-real-time cadence
+On the cloud dashboard, "Scan now" is a no-op (refreshes data only) — cloud
+scans are cron-driven. `/setup` exists only on the LOCAL dashboard; cloud
+secrets live in Vercel's environment variables.
 
-For 1-minute cadence and a browsable dashboard without your local machine:
-1. **Turso** (free libSQL, 5 GB) replaces the local SQLite file → DB lives
-   in the cloud; `src/db.py` gets a libsql client swap (SQL is compatible).
-2. **Vercel serverless endpoint** `/api/cron-run` runs one cycle per
-   invocation (a cycle takes 3–10 s — fits free-tier function limits).
-3. **External cron** (cron-job.org, free, 1-min granularity) hits that
-   endpoint — Vercel's own Hobby cron only runs daily.
-4. **Dashboard on Vercel** reads the same Turso DB (read-only view + the
-   existing /setup page guarded by a token secret).
+### Cutover checklist (one time, ~15 minutes)
+
+1. **Turso**: sign up at turso.dev (free, GitHub login works) → create a
+   database (any name, e.g. `mem3rade`) → create a database **token** →
+   copy the **libsql URL** (`libsql://<name>-<org>.turso.io`) and the token.
+2. **Save both on the local dashboard 🔑 keys page** (`TURSO_DATABASE_URL`,
+   `TURSO_AUTH_TOKEN`) — this makes LOCAL runs read/write the SAME cloud DB
+   when you want them to; until you paste them, the local run keeps its own
+   file DB and nothing changes. (Never paste keys into chat.)
+3. **Vercel**: sign up (GitHub login) → import the `odwumawura/Mem3rade`
+   repo → framework preset "Other" → add Environment Variables:
+   - `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, `CRON_SECRET`
+     (make one up, e.g. a long random string — it guards the cycle endpoint),
+   - plus the API keys: `DEEPSEEK_API_KEY`, `TELEGRAM_BOT_TOKEN`,
+     `TELEGRAM_CHAT_ID`, `HELIUS_API_KEY` (same values as your `.env`).
+   - Deploy.
+4. **cron-job.org**: sign up free → new cron job → URL
+   `https://<your-app>.vercel.app/api/cron-run?secret=<YOUR_CRON_SECRET>`
+   → schedule "every 1 minute" → save + "Run now" to test.
+5. **Verify**: you should get the Telegram "engine starting" summary from
+   the first Vercel invocation; `https://<app>.vercel.app/` shows the
+   dashboard reading the shared DB; the first cycle creates the schema in
+   Turso automatically.
+
+### Two-DB note (important)
+
+Until you paste the Turso keys on the 🔑 page, the LOCAL loop keeps using
+`data/bot.db` (run 2 of record) and Vercel starts a FRESH cloud experiment
+in Turso. After cutover, both point at the SAME DB — decide which mode you
+want; running local + cloud simultaneously on the same DB would double-scan
+(each scan notifies and buys). Recommended: after cutover, stop the local
+loop (or keep it only when the sandbox is off).
+
+## GitHub Actions — demoted to fallback
+
+`.github/workflows/scan.yml` stays, but is a SAFETY NET only (screening +
+Telegram alerting; its cached DB is disposable). Because Actions cannot
+guarantee timing, never rely on it for exits/entries.
 
 ## What we deliberately did NOT do
 - Deploy live trading to any shared/free infra (keys in someone else's
   runtime = no). Live stays local-only behind the double guard.
-- Put secrets in the repo, Actions logs, or workflow files — secrets only
-  ever travel as repo secrets / `.env`.
+- Put secrets in the repo, Actions logs, workflow files, or Vercel logs —
+  secrets only ever travel as repo secrets / `.env` / Vercel env vars.
+- Pay for anything. Every piece above is free tier.
 
 ## Operations cheat-sheet
-| Task | Command |
+| Task | Command / place |
 |---|---|
 | Push + sanitize | `python scripts/git_push.py --message "..."` |
-| Verify token scope | `python scripts/check_keys.py` (GITHUB row) |
-| Manual cloud scan | Repo → Actions → paper-scan → Run workflow |
-| Cloud logs | Repo → Actions → paper-scan → latest run → "Run one scan cycle" |
-| Reset cloud experiment | delete the `paper-db-v1-` caches (Actions → Management → Caches) |
+| Verify token scope | `python scripts/check_keys.py` |
+| Trigger a cloud cycle now | browser: `.../api/cron-run?secret=…` or cron-job.org "Run now" |
+| Cloud function logs | Vercel dashboard → project → Deployments → Functions |
+| Reset the cloud experiment | Turso: delete tables (or the DB) → next cycle recreates schema |
+| Kill the cloud bot for the night | pause the cron-job.org job (no pings ⇒ no cycles) |

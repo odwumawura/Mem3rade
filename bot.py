@@ -51,13 +51,13 @@ def main() -> None:
         threading.Thread(target=serve, daemon=True).start()
 
     if args.once:
-        engine.manage_open_positions()
-        reports = engine.scan_once()
-        for r in reports:
-            d = r.to_dict()
+        result = engine.run_cycle()
+        for d in engine.last_reports:
             print(f"{d['decision']:<7} {d['symbol']:<12} "
                   f"alpha={d['alpha_score']:.0f} safety={d['safety_score']:.0f} "
                   f"{d['strategy'] or '-':<13} {d['chain']}")
+        print(f"--- cycle: {result['evaluated']} evaluated, {result['buys']} buys, "
+              f"{result['open_positions']} open [{result['mode']}]")
         return
 
     engine.run_forever()

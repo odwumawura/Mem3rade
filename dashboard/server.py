@@ -54,6 +54,12 @@ SETUP_FIELDS = [
      "fine-grained token: Contents read/write on ONE repo, short expiry advised — used to push this code, then sanitized from git config"),
     ("GITHUB_REPO", "GitHub repo (user/name)",
      "create it on github.com first — PRIVATE recommended for trading logic"),
+    ("TURSO_DATABASE_URL", "Turso DB URL",
+     "free cloud SQLite (libsql) — from app.turso.tech after creating a database (libsql://…-….turso.io)"),
+    ("TURSO_AUTH_TOKEN", "Turso auth token",
+     "turso db tokens create <dbname> — or the web 'Create token' button"),
+    ("CRON_SECRET", "Cron trigger secret",
+     "any long random string — cron-job.org sends it so ONLY your scheduler can trigger cloud cycles"),
 ]
 
 ALLOWED_KEYS = {f[0] for f in SETUP_FIELDS} | {"DEEPSEEK_BASE_URL", "DEEPSEEK_MODEL"}
@@ -180,6 +186,35 @@ def _llm_status_payload(conn, cfg, get_llm_state, _t) -> dict:
     }
 
 
+# ---- shared payload builders (used by the local server AND the Vercel
+# serverless functions via api/_lib.py) ------------------------------------
+def json_payload(conn, path: str, qs: dict) -> dict:
+    if path == "/api/status":
+        return status_payload(conn)
+    if path == "/api/reports":
+        limit = int((qs.get("limit") or ["60"])[0])
+        return {"reports": q(conn,
+            "SELECT * FROM reports ORDER BY created_at DESC LIMIT ?", (limit,))}
+    if path == "/api/positions":
+        return {"positions": q(conn,
+            "SELECT * FROM positions WHERE closed=0 ORDER BY opened_at DESC")}
+    if path == "/api/trades":
+        limit = int((qs.get("limit") or ["80"])[0])
+        return {"trades": q(conn,
+            "SELECT * FROM trades ORDER BY opened_at DESC LIMIT ?", (limit,))}
+    if path == "/api/stats":
+        starting = float(load_config().get(
+            "risk", "starting_bankroll_usd", default=1000))
+        days = (qs.get("days") or [None])[0]
+        return {"stats": compute_stats(
+            conn, starting, days=int(days) if days else None)}
+    if path == "/api/blacklist":
+        return {"blacklist": q(conn,
+            "SELECT * FROM blacklist WHERE until > ? ORDER BY until DESC",
+            (time.time(),))}
+    return {"ok": False, "error": "not found"}
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):  # quiet
         pass
@@ -262,31 +297,8 @@ class Handler(BaseHTTPRequestHandler):
                 vals = _env_values()
                 self._html(SETUP_PAGE.replace("__STATUS__", _env_status_html())
                            .replace("__FIELDS__", _setup_fields_html(vals)))
-            elif path == "/api/status":
-                self._json(status_payload(conn))
-            elif path == "/api/reports":
-                limit = int((qs.get("limit") or ["60"])[0])
-                self._json({"reports": q(conn,
-                    "SELECT * FROM reports ORDER BY created_at DESC LIMIT ?",
-                    (limit,))})
-            elif path == "/api/positions":
-                self._json({"positions": q(conn,
-                    "SELECT * FROM positions WHERE closed=0 ORDER BY opened_at DESC")})
-            elif path == "/api/trades":
-                limit = int((qs.get("limit") or ["80"])[0])
-                self._json({"trades": q(conn,
-                    "SELECT * FROM trades ORDER BY opened_at DESC LIMIT ?",
-                    (limit,))})
-            elif path == "/api/stats":
-                starting = float(load_config().get(
-                    "risk", "starting_bankroll_usd", default=1000))
-                days = (qs.get("days") or [None])[0]
-                self._json({"stats": compute_stats(
-                    conn, starting, days=int(days) if days else None)})
-            elif path == "/api/blacklist":
-                self._json({"blacklist": q(conn,
-                    "SELECT * FROM blacklist WHERE until > ? "
-                    "ORDER BY until DESC", (time.time(),))})
+            elif path.startswith("/api/"):
+                self._json(json_payload(conn, path, qs))
             else:
                 self._json({"ok": False, "error": "not found"}, 404)
         finally:

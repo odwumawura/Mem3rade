@@ -16,7 +16,23 @@ from .models import Chain, TokenReport, Trade, Position
 DEFAULT_DB = os.path.join(os.path.dirname(os.path.dirname(__file__)), "data", "bot.db")
 
 
-def get_conn(path: str = DEFAULT_DB) -> sqlite3.Connection:
+def get_conn(path: str = DEFAULT_DB):
+    """Returns the DB connection for the active backend:
+    - TURSO_DATABASE_URL + TURSO_AUTH_TOKEN set -> Turso (cloud, HTTP libsql)
+    - otherwise -> local SQLite file (default; the paper run of record)
+    Schema init runs on both (idempotent CREATE IF NOT EXISTS + ALTERs)."""
+    turso_url = os.environ.get("TURSO_DATABASE_URL", "").strip()
+    turso_token = os.environ.get("TURSO_AUTH_TOKEN", "").strip()
+    if not turso_url:
+        from dotenv import load_dotenv
+        load_dotenv(os.path.join(os.path.dirname(os.path.dirname(__file__)), ".env"))
+        turso_url = os.environ.get("TURSO_DATABASE_URL", "").strip()
+        turso_token = os.environ.get("TURSO_AUTH_TOKEN", "").strip()
+    if turso_url and turso_token:
+        from .db_remote import make_turso_conn
+        conn = make_turso_conn(turso_url, turso_token)
+        _init(conn)
+        return conn
     os.makedirs(os.path.dirname(path), exist_ok=True)
     conn = sqlite3.connect(path)
     conn.row_factory = sqlite3.Row

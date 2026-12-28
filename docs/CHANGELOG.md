@@ -2,6 +2,56 @@
 
 Format: keep-an-ansible-style, newest first. Dates are UTC.
 
+## Unreleased (2026-12-28, later) — Path A build: Vercel + Turso + cron-job.org
+
+### Decision
+- **Deployment path A chosen via user selection** after DYOR killed the
+  GitHub-Actions scheduler idea (platform-side delays of hours, dropped
+  runs). Architecture: cron-job.org 1-min GET → Vercel function runs ONE
+  engine cycle → Turso cloud libSQL DB → hosted dashboard reads the same
+  DB. All free tier. `docs/DEPLOY.md` rewritten around Path A; Actions
+  scan.yml demoted to a screening/alerting fallback only.
+
+### Added
+- **`src/db_remote.py`** — sqlite3-compatible Turso client speaking
+  Hrana-over-HTTP v2 with plain `requests` (zero new dependencies):
+  `execute` (dict rows), `executescript` (pipeline; PRAGMA swallowed),
+  autocommit-compatible `commit()`, arg encode/decode (null/int/float/
+  bool/text/blob), `make_turso_conn()` with SELECT-1 sanity check.
+- **Backend dispatch in `src/db.py:get_conn()`** — when
+  `TURSO_DATABASE_URL` + `TURSO_AUTH_TOKEN` are set ⇒ Turso cloud DB;
+  otherwise the local SQLite file, unchanged. Schema init runs on both
+  (idempotent). Local run of record (data/bot.db) is untouched until the
+  user pastes Turso keys on the 🔑 page.
+- **`src/engine.py:run_cycle()`** — one full cycle (digest → manage exits →
+  scan → last_scan_ts) extracted from the loop; shared by the local loop,
+  `bot.py --once`, and the serverless endpoint.
+- **Daily digest made DB-guarded** (`risk_state: digest_sent_YYYYMMDD`,
+  confirmed on notifier success) — exactly-once per UTC day even on
+  stateless serverless where the old in-memory `_digest_day` would fire
+  every invocation. Local behavior unchanged.
+- **Vercel functions** — `api/_lib.py` (ASGI bootstrap reusing dashboard
+  payload builders) + `api/cron-run.py` (CRON_SECRET-guarded, single-flight
+  lock `cycle_lock_until` in DB so overlapping 1-min pings never double-buy;
+  caps candidates per invocation via BOT_MAX_CANDIDATES) + thin endpoints
+  `dashboard.py` (the page) and `status/reports/positions/trades/stats/
+  blacklist` (read APIs). `dashboard/server.py` payload builders refactored
+  into shared `json_payload()` (local server routes unchanged).
+- **`vercel.json`** — 30 s function cap, `/` → dashboard rewrite,
+  `/api/scan` → cron-run rewrite.
+- **`tests/test_db_remote.py`** — 6 scenarios against an in-process MOCK
+  Turso server (no network/account): connectivity+arg round-trip, dict-row
+  cursor API, PRAGMA swallow, executescript pipeline, provider-error
+  surfacing, and get_conn backend dispatch both ways. ASGI smoke: dashboard
+  page, /api/status, /api/stats, cron-run 403 on wrong secret, 404 unknown.
+
+### Docs
+- DEPLOY.md fully rewritten: Path A architecture diagram, code map, 5-step
+  cutover checklist (Turso → 🔑 page → Vercel → cron-job.org), two-DB
+  warning (local file DB vs shared cloud DB — don't run both on one DB),
+  Actions demoted to fallback, cheat-sheet updated.
+- README deployment pointer now names Path A (Vercel+Turso+cron-job.org).
+
 ## Unreleased (2026-12-28) — free-tier deployment path
 
 ### Fixed

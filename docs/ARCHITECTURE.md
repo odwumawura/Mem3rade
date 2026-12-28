@@ -272,3 +272,28 @@ Single inline-CSS/JS page (works in sandboxed preview iframes; auto-refresh
 `/api/positions`, `/api/trades?limit`, `/api/blacklist`; `POST /api/scan`
 sets `risk_state.scan_requested=1` (consumed by the engine loop). No auth —
 see `docs/AUDIT.md` § security.
+
+Payload builders live in shared `json_payload(conn, path, qs)` and are
+reused by the serverless functions (§13) — never fork the payloads.
+
+## 13. Serverless cycle path (api/ + vercel.json) — Path A
+
+The same codebase runs on Vercel as Python ASGI functions (`api/_lib.py`
+builds one app per endpoint; imports src/ + dashboard/ via sys.path).
+
+- `api/cron-run.py` — the cycle trigger: validates `CRON_SECRET`
+  (query `?secret=` or `x-cron-secret` header) → takes a single-flight
+  lock (`risk_state.cycle_lock_until`, 90 s) so overlapping 1-min pings
+  return `{"skipped": true}` instead of double-buying → `Engine(cfg).run_cycle()`
+  (one full cycle: digest → exits → scan) → JSON summary incl. LLM breaker
+  state. `BOT_MAX_CANDIDATES` caps per-invocation discovery load.
+- `api/dashboard.py` + `api/{status,reports,positions,trades,stats,blacklist}.py`
+  — read-only dashboard/data APIs over the same `json_payload()`.
+- `vercel.json` — functions cap 30 s (Hobby max), `/` → dashboard,
+  `/api/scan` → cron-run rewrites.
+- DB: `get_conn()` picks Turso when `TURSO_DATABASE_URL`/`TURSO_AUTH_TOKEN`
+  are set (Vercel env vars), else local SQLite. Triggered externally by
+  cron-job.org every minute (Vercel Hobby cron is daily-only).
+- Setup/keys: `/setup` exists ONLY on the local dashboard; cloud secrets
+  are Vercel environment variables (user-managed).
+
