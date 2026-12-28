@@ -4,6 +4,12 @@ Format: keep-an-ansible-style, newest first. Dates are UTC.
 
 ## Unreleased (2026-12-28) — free-tier deployment path
 
+### Fixed
+- `Config.secrets` whitelist was missing the new `GITHUB_PAT`/`GITHUB_REPO`
+  keys — dashboard saved them to .env but nothing could READ them
+  (check_keys showed "missing"). Lesson mirrored in AGENTS: new SETUP_FIELDS
+  entries MUST also be added to Config.secrets.
+
 ### Added
 - **GitHub PAT + repo fields on the 🔑 keys page** (hidden like all keys:
   password inputs, masked status, allowlisted write path to .env). Never
