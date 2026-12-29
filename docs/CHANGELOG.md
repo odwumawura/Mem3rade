@@ -4,6 +4,16 @@ Format: keep-an-ansible-style, newest first. Dates are UTC.
 
 ## Unreleased (2026-12-29) — duplicate-entry risk gate (before cloud trading starts)
 
+### Decisions (user-selected via ask_user)
+- **Run topology: CLOUD ONLY.** Once cron-job.org drives the Vercel bot, the
+  local loop is no longer restarted; the Turso cloud DB becomes the single
+  experiment of record. Local run-2 (data/bot.db) is preserved as-is for
+  later analysis. Until the user confirms the cron works, the local loop
+  keeps running as the fallback.
+- **Repo visibility: PRIVATE** (user decision). NOTE: the fine-grained PAT
+  lacks the Administration scope to change visibility via API (PATCH /repos
+  → 403) — the user flips it manually in GitHub UI (Settings → Danger Zone).
+
 ### Added
 - **Duplicate-position guard in `Engine._enter`** — a BUY is refused with
   `risk gate: duplicate position already open` when an OPEN position on the

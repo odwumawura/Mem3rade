@@ -78,14 +78,15 @@ environment variables.
    dashboard reading the shared DB; the first cycle creates the schema in
    Turso automatically.
 
-### Two-DB note (important)
+### Two-DB note (IMPORTANT — decision made 2026-12-29)
 
-Until you paste the Turso keys on the 🔑 page, the LOCAL loop keeps using
-`data/bot.db` (run 2 of record) and Vercel starts a FRESH cloud experiment
-in Turso. After cutover, both point at the SAME DB — decide which mode you
-want; running local + cloud simultaneously on the same DB would double-scan
-(each scan notifies and buys). Recommended: after cutover, stop the local
-loop (or keep it only when the sandbox is off).
+**Decision: CLOUD ONLY.** Once cron-job.org is confirmed working, the local
+loop is no longer restarted and the Turso cloud DB is the single experiment
+of record; local run-2 (`data/bot.db`) stays archived for analysis. Until
+then the local loop runs as the fallback. Do NOT paste Turso keys on the
+local 🔑 page while the cloud cron is active — two runners on one DB would
+double-trade. If you ever want a local experiment again, give it its own
+fresh DB (rename `data/bot.db`) and expect separate Telegram alerts.
 
 ## GitHub Actions — demoted to fallback
 
