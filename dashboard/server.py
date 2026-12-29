@@ -54,6 +54,10 @@ SETUP_FIELDS = [
      "fine-grained token: Contents read/write on ONE repo, short expiry advised — used to push this code, then sanitized from git config"),
     ("GITHUB_REPO", "GitHub repo (user/name)",
      "create it on github.com first — PRIVATE recommended for trading logic"),
+    ("GITHUB2_PAT", "GitHub PAT #2 (secondary repo push)",
+     "optional — token with Contents read/write on a SECOND repo; used by git_push.py --to-secondary to copy this project into <repo>/Mem3rade/"),
+    ("GITHUB2_REPO", "GitHub repo #2 (user/name)",
+     "optional — target repo that already has a project; Mem3rade lands in its /Mem3rade/ folder"),
     ("TURSO_DATABASE_URL", "Turso DB URL",
      "free cloud SQLite (libsql) — from app.turso.tech after creating a database (libsql://…-….turso.io)"),
     ("TURSO_AUTH_TOKEN", "Turso auth token",
@@ -532,7 +536,7 @@ function table(head,rows){
     rows.map(r=>`<tr>${r.map(c=>`<td>${c==null?'-':c}</td>`).join('')}</tr>`).join('')+
     '</table>';
 }
-load();setInterval(load,10000);
+load();setInterval(load,30000);
 </script></body></html>
 """
 

@@ -54,6 +54,8 @@ class Config:
             "TELEGRAM_CHAT_ID": os.environ.get("TELEGRAM_CHAT_ID", ""),
             "GITHUB_PAT": os.environ.get("GITHUB_PAT", ""),
             "GITHUB_REPO": os.environ.get("GITHUB_REPO", ""),
+            "GITHUB2_PAT": os.environ.get("GITHUB2_PAT", ""),
+            "GITHUB2_REPO": os.environ.get("GITHUB2_REPO", ""),
             "TURSO_DATABASE_URL": os.environ.get("TURSO_DATABASE_URL", ""),
             "TURSO_AUTH_TOKEN": os.environ.get("TURSO_AUTH_TOKEN", ""),
             "CRON_SECRET": os.environ.get("CRON_SECRET", ""),

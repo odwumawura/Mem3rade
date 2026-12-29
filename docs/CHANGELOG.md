@@ -2,6 +2,22 @@
 
 Format: keep-an-ansible-style, newest first. Dates are UTC.
 
+- **Secondary-repo push ("the drill", generalized): `git_push.py
+  --to-secondary [--dry-run]`** — copies the tracked project into
+  `<GITHUB2_REPO>/Mem3rade/` of a repo that already has its own project
+  (only that folder is replaced; target history untouched). Token comes
+  from `GITHUB2_PAT` (new 🔑 page fields + Config whitelist), lives only in
+  a TEMP clone deleted in `finally`, is never printed. Dry-run does
+  clone+copy+stage and pushes nothing (61-file staging verified against
+  the primary repo as target).
+- **Token-2022 dangerous-extension gate** (`reject_token_2022_danger`,
+  default ON) — RugCheck risks scanned for transfer fee/hook, permanent
+  delegate, pausable, non-transferable, default-frozen; covered by
+  `tests/test_token2022_gate.py` (3 scenarios). WHY + full backlog:
+  **docs/IMPROVEMENTS.md** (DYOR: Turso free overages DISABLED ⇒ DB blocked
+  if limits blown; Vercel Hobby 4 CPU-hrs/mo Active CPU ⇒ dashboard refresh
+  10s→30s, maxDuration 30→120s).
+
 ## Unreleased (2026-12-29, later) — CUTOVER COMPLETE: cloud-only live
 
 ### Achieved

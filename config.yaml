@@ -41,6 +41,9 @@ safety:
   reject_on_unlocked_lp: true      # LP not burned/locked (configurable %)
   min_lp_locked_pct: 80            # require >= this % LP burned/locked (Solana)
   reject_on_bad_authority: true    # mint or freeze authority still active
+  reject_token_2022_danger: true   # Token-2022 extensions: transfer fee/hook,
+                                   # permanent delegate, pausable, non-transferable,
+                                   # default-frozen (see docs/IMPROVEMENTS.md)
   max_top10_holder_pct: 35         # top-10 holders (excl. pool) above this -> reject
   max_dev_holder_pct: 10           # creator/dev above this -> reject
   max_single_holder_pct: 20

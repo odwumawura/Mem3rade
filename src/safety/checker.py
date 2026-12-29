@@ -100,6 +100,19 @@ class SafetyChecker:
             out.append(CheckResult("freeze_authority", CheckStatus.PASS, 1.0,
                                    "no freeze authority", source="rugcheck"))
 
+        # Token-2022 dangerous extensions (transfer fee/hook, permanent
+        # delegate, pausable, non-transferable, default-frozen) — a mint
+        # with these can tax, block or REPOSSESS your position
+        if report.get("token_2022_danger") and self._flag("reject_token_2022_danger"):
+            out.append(CheckResult("token_2022_danger", CheckStatus.FAIL, 0.0,
+                                   "Token-2022 dangerous extension present "
+                                   "(mutable tax / hook / delegate / freeze)",
+                                   source="rugcheck"))
+        else:
+            out.append(CheckResult("token_2022_danger", CheckStatus.PASS, 1.0,
+                                   "no dangerous Token-2022 extension",
+                                   source="rugcheck"))
+
         # risks reported by RugCheck
         for r in report.get("danger") or []:
             sev = CheckStatus.FAIL if self._flag("reject_on_danger_risk") else CheckStatus.WARN

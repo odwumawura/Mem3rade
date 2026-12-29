@@ -4,6 +4,10 @@
 > Rule of thumb from the research: paper-validate longer than feels necessary.
 
 ## P0 — make the paper run trustworthy
+0. ✅ **DYOR gap analysis + improvement backlog** — see **docs/IMPROVEMENTS.md**
+   (2026-12-29): Token-2022 extension gate SHIPPED; P1 held-token guard /
+   cloud soft deadline / dead-man switch / Telegram receiver; platform
+   capacity math for Turso + Vercel free tiers.
 1. ✅ **Dev-sell & only-buys emergency exits** — DONE 2026-12-27 (Helius key
    provided): `src/safety/helius.py` + exit engine 1b/1c. At entry (Solana)
    a WATCH WALLET is assigned: token creator (if holding supply) > flagged

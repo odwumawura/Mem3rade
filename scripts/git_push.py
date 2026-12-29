@@ -12,13 +12,21 @@ Usage:
   python scripts/git_push.py            # commit pending changes (if any) + push
   python scripts/git_push.py --message "..."
   python scripts/git_push.py --no-commit   # push existing HEAD only
+  python scripts/git_push.py --to-secondary [--dry-run]
+        # copy THIS project into <GITHUB2_REPO>/Mem3rade/ (the target repo
+        # keeps its own project + history; only the Mem3rade/ folder is
+        # replaced) using GITHUB2_PAT — saved on the dashboard 🔑 keys page.
+        # Same safety drill: token-bearing remote lives only inside a TEMP
+        # clone that is deleted afterwards; token never printed.
 """
 from __future__ import annotations
 
 import argparse
 import os
+import shutil
 import subprocess
 import sys
+import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 os.chdir(ROOT)
@@ -29,8 +37,8 @@ import requests
 from src.config import load_config
 
 
-def sh(cmd: list, check: bool = True) -> str:
-    r = subprocess.run(cmd, capture_output=True, text=True)
+def sh(cmd: list, check: bool = True, cwd: str | None = None) -> str:
+    r = subprocess.run(cmd, capture_output=True, text=True, cwd=cwd)
     if check and r.returncode != 0:
         raise RuntimeError(f"{' '.join(cmd[:3])}… failed: {r.stderr.strip()[:300]}")
     return (r.stdout + r.stderr).strip()
@@ -40,12 +48,82 @@ def mask(s: str) -> str:
     return (s[:4] + "…" + s[-4:]) if len(s) > 10 else "…"
 
 
+def push_secondary(dest_repo: str, dest_pat: str, dry_run: bool = False) -> None:
+    """Copy THIS project into <dest_repo>/Mem3rade/ (replaces that folder,
+    touches nothing else in the target repo). Temp clone is fully removed
+    afterwards; the token never appears in output or in any git config."""
+    print(f"✔ preflight {dest_repo} (token {mask(dest_pat)})")
+    h = {"Authorization": f"Bearer {dest_pat}",
+         "Accept": "application/vnd.github+json"}
+    r = requests.get(f"https://api.github.com/repos/{dest_repo}", headers=h,
+                     timeout=12)
+    if r.status_code == 404:
+        sys.exit(f"✖ repo {dest_repo} not found — check GITHUB2_REPO (user/name)")
+    if r.status_code != 200 or not (r.json().get("permissions") or {}).get("push"):
+        sys.exit(f"✖ token cannot push to {dest_repo} (HTTP {r.status_code}) — "
+                 "fine-grained token needs Contents read/write")
+
+    tmp = tempfile.mkdtemp(prefix="mem3rade-dest-")
+    try:
+        print("· cloning target repo (temp dir, deleted afterwards)…")
+        sh(["git", "clone", "--quiet",
+            f"https://x-access-token:{dest_pat}@github.com/{dest_repo}.git",
+            tmp])
+        dest_dir = os.path.join(tmp, "Mem3rade")
+        if os.path.isdir(dest_dir):
+            shutil.rmtree(dest_dir)          # replace, don't merge
+        os.makedirs(dest_dir)
+
+        # tracked files only (gitignore respected: .env, data/ never travel)
+        out = subprocess.run(["git", "ls-files", "-z"], capture_output=True,
+                             check=True).stdout.decode()
+        files = [f for f in out.split("\0") if f.strip()]
+        for f in files:
+            dst = os.path.join(dest_dir, f)
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            shutil.copy2(os.path.join(ROOT, f), dst)
+        print(f"· copied {len(files)} tracked files into Mem3rade/")
+
+        sh(["git", "config", "user.email", "memebot@local"], cwd=tmp)
+        sh(["git", "config", "user.name", "memecoin-bot"], cwd=tmp)
+        sh(["git", "add", "Mem3rade"], cwd=tmp)
+        msg = f"Mem3rade snapshot {time_utc()}"
+        if dry_run:
+            n = sh(["git", "diff", "--cached", "--name-only"], cwd=tmp)
+            print(f"✔ DRY RUN: would commit {len(n.splitlines())} files "
+                  f"as '{msg}' and push to {dest_repo} (nothing written)")
+            return
+        sh(["git", "commit", "-m", msg], cwd=tmp)
+        branch = sh(["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd=tmp)
+        sh(["git", "push", "--quiet", "origin", branch], cwd=tmp)
+        print(f"✔ pushed Mem3rade/ snapshot to {dest_repo} ({branch})")
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)   # SANITIZE: token-bearing clone gone
+        print("✔ sanitized: temp clone removed (token existed only inside it)")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--message", default=None, help="commit message")
     ap.add_argument("--no-commit", action="store_true",
                     help="push HEAD without committing pending changes")
+    ap.add_argument("--to-secondary", action="store_true",
+                    help="push a copy into <GITHUB2_REPO>/Mem3rade/ using "
+                         "GITHUB2_PAT (target keeps its own project)")
+    ap.add_argument("--dry-run", action="store_true",
+                    help="with --to-secondary: build + stage the copy but "
+                         "do NOT push")
     args = ap.parse_args()
+
+    if args.to_secondary:
+        cfg = load_config()
+        pat = (cfg.secrets.get("GITHUB2_PAT") or "").strip()
+        repo = (cfg.secrets.get("GITHUB2_REPO") or "").strip()
+        if not pat or not repo:
+            sys.exit("✖ GITHUB2_PAT / GITHUB2_REPO missing — save them on the "
+                     "dashboard 🔑 keys page first")
+        push_secondary(repo, pat, dry_run=args.dry_run)
+        return
 
     cfg = load_config()
     pat = (cfg.secrets.get("GITHUB_PAT") or "").strip()

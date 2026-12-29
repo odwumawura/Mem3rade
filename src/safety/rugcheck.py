@@ -78,4 +78,13 @@ class RugCheckClient:
         out["freeze_authority"] = any("freeze authority" in n for n in names)
         out["insider"] = any("insider" in n for n in names)
         out["bundled"] = any("bundl" in n for n in names)
+        # Token-2022 dangerous extensions (research: permanent delegate can
+        # move/burn ANY holder's tokens; transfer hook/pausable can block
+        # sells; transfer fee is a mutable hidden tax; non-transferable /
+        # default-frozen are permanent honeypots). RugCheck surfaces these
+        # as named risks for Token-2022 mints.
+        _DANGER_EXT = ("transfer fee", "transfer hook", "permanent delegate",
+                       "non-transferable", "nontransferable", "pausable",
+                       "default account state")
+        out["token_2022_danger"] = any(k in n for n in names for k in _DANGER_EXT)
         return out
