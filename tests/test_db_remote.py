@@ -101,12 +101,14 @@ CREATE TABLE IF NOT EXISTS c (z REAL);
 print("   ✔ pipeline executed")
 
 print("5. provider errors raise TursoError with the message")
+import sqlite3 as _sq
+assert issubclass(TursoError, _sq.OperationalError)
 try:
     conn.execute("SELECT BOOM")   # mock returns an error envelope for BOOM
     assert False, "should have raised"
-except TursoError as e:
+except _sq.OperationalError as e:   # the SAME handler local sqlite code uses
     assert "boom" in str(e).lower(), e
-    print("   ✔ TursoError surfaced with provider message")
+    print("   ✔ TursoError surfaced as sqlite3.OperationalError (catch-compatible)")
 
 print("6. backend dispatch: no TURSO env → local sqlite; env set → TursoConn")
 os.environ.pop("TURSO_DATABASE_URL", None)

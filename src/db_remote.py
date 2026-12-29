@@ -16,6 +16,7 @@ Rows come back as plain dicts, so row["col"] indexing works everywhere.
 from __future__ import annotations
 
 import base64
+import sqlite3
 from typing import Any, Dict, List, Optional, Tuple
 
 import requests
@@ -54,8 +55,10 @@ def _decode_cell(cell: Optional[Dict]) -> Any:
     return v   # text and anything opaque
 
 
-class TursoError(RuntimeError):
-    pass
+class TursoError(sqlite3.OperationalError):
+    """Subclasses sqlite3.OperationalError so that ALL existing handlers of
+    sqlite errors (e.g. the `_init` migration loop that swallows
+    'duplicate column') work transparently on the Turso backend."""
 
 
 class TursoCursor:
