@@ -5,6 +5,14 @@ Format: keep-an-ansible-style, newest first. Dates are UTC.
 ## Unreleased (2026-12-28, evening) — Vercel build fix: ONE Flask entrypoint
 
 ### Fixed
+- **Vercel runtime 500 `FUNCTION_INVOCATION_FAILED` on EVERY route** (build
+  green, `/`, `/setup`, all APIs crashed instantly): the deployed function
+  bundle did not carry the project modules even though the BUILD imports
+  the entrypoint in the full repo successfully. Repro'd offline with the
+  excluded-bundle layout (worked — code fine), so the cause was the bundle
+  contents. Fix: `includeFiles` `{src/**,dashboard/**,config.yaml}` in the
+  functions config (includeFiles/excludeFiles are mutually exclusive —
+  excludeFiles dropped). Lesson mirrored in DEPLOY.md code map.
 - **Vercel build failure `FLASK_ENTRYPOINT_NOT_FOUND`** — the current Vercel
   Python runtime builds backend projects as ONE framework app; our 8 raw-ASGI
   `api/*.py` files (plus dashboard/server.py's `Handler`) were detected as 9
@@ -22,9 +30,10 @@ Format: keep-an-ansible-style, newest first. Dates are UTC.
   /api/cron-run` (CRON_SECRET-guarded cycle). Deleted api/_lib.py + the 8
   thin endpoint files (build ambiguity source).
 - **`pyproject.toml`** — declares `[tool.vercel] entrypoint = "api.app:app"`.
-- **`vercel.json`** — functions key is now the entrypoint FILE (`api/app.py`):
-  maxDuration 30, excludeFiles `{tests,docs,data,scripts,reports,.github}`
-  (data/ exclusion also keeps the local DB out of the cloud bundle).
+- **`vercel.json`** — functions key is the entrypoint FILE (`api/app.py`):
+  maxDuration 30 + `includeFiles` `{src/**,dashboard/**,config.yaml}`
+  (runtime-bundle fix — see Fixed below; data/ is NOT bundled, which also
+  keeps the local DB out of the cloud bundle).
 - **`requirements.txt`** — added `flask>=3.0.0` (entrypoint-only dep; local
   dashboard still runs on stdlib http.server, unchanged).
 - **`src/db.py get_conn()`** — `BOT_DB_PATH` env override for the local-file

@@ -47,7 +47,7 @@ Telegram alerts (same notifier as local)
 | Shared one-cycle runner | `src/engine.py:run_cycle()` | used by local loop, `bot.py --once`, and the cloud endpoint |
 | **Vercel entrypoint (ONE Flask app)** | `api/app.py` | routes: `/` (dashboard), `/setup` (explainer), 6 data APIs, `POST /api/scan` (no-op), `GET /api/cron-run` (secret-guarded cycle) |
 | Entrypoint declaration | `pyproject.toml` | `[tool.vercel] entrypoint = "api.app:app"` — REQUIRED or the build fails with FLASK_ENTRYPOINT_NOT_FOUND |
-| Function config | `vercel.json` | `functions.api/app.py`: maxDuration 30, excludeFiles for tests/docs/data |
+| Function config | `vercel.json` | `functions.api/app.py`: maxDuration 30, `includeFiles` `{src/**,dashboard/**,config.yaml}` — REQUIRED or the runtime bundle lacks the project modules (build imports fine in the full repo, but every request then 500s `FUNCTION_INVOCATION_FAILED`; include/exclude are mutually exclusive) |
 
 On the cloud dashboard, "Scan now" is a friendly no-op (returns ok, refreshes
 data) — cloud scans are cron-driven. `/setup` exists as a key-entry form only

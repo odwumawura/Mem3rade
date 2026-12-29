@@ -3,7 +3,7 @@
   "functions": {
     "api/app.py": {
       "maxDuration": 30,
-      "excludeFiles": "{tests/**,docs/**,data/**,scripts/**,reports/**,.github/**}"
+      "includeFiles": "{src/**,dashboard/**,config.yaml}"
     }
   }
 }
