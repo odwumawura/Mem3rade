@@ -2,6 +2,24 @@
 
 Format: keep-an-ansible-style, newest first. Dates are UTC.
 
+## Unreleased (2026-12-29, later) — CUTOVER COMPLETE: cloud-only live
+
+### Achieved
+- **cron-job.org → Vercel cycle CONFIRMED WORKING** (user fixed a secret
+  MISMATCH — special characters in the query-string secret; URL-encoding /
+  alphanumeric secrets are the fix). Verified objectively: `last_scan_ts`
+  advancing minute-over-minute on mem3rade.vercel.app + reports populating
+  in Turso.
+- **Run topology switched to CLOUD ONLY** (user decision): local loop
+  stopped permanently (restart only if the user asks). Run-2 archived to
+  `data/archive/paper-run-2-20261229.db` (+wal/shm): 1,053 reports / 15
+  positions / 29 trade rows; final 14 closed, 3 wins (21%), realized
+  −$102.47, 1 position left open (REKT) — frozen in the archive, local
+  experiment ends as-is. The local dashboard stays up for browsing run-2
+  history + the /setup keys page.
+- Temporary `debug=1` cron diagnostic REMOVED (kept: unset-vs-mismatch 403
+  detail).
+
 ## Unreleased (2026-12-29) — duplicate-entry risk gate (before cloud trading starts)
 
 ### Decisions (user-selected via ask_user)
