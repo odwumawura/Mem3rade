@@ -1,0 +1,4 @@
+[tool.vercel]
+# Vercel Python backend (docs/frameworks/backend/flask): ONE WSGI app.
+# The entrypoint must expose a Flask instance named `app` in api/app.py.
+entrypoint = "api.app:app"

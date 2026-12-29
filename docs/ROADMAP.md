@@ -16,12 +16,12 @@
    pre-entry-sell-ignore, failed-tx-ignore).
 2. ✅ **24/7 cloud paper run (Path A)** — DONE 2026-12-28: Turso cloud DB
    (`src/db_remote.py` sqlite-compatible HTTP shim + `get_conn()` env
-   dispatch), Vercel serverless cycle endpoint (`api/cron-run.py`,
-   CRON_SECRET-guarded, single-flight lock) + hosted dashboard, cron-job.org
-   1-min external trigger. GitHub Actions scheduler REJECTED for
-   time-sensitive runs (measured hours-late platform delays — see
-   CHANGELOG); scan.yml kept as screening fallback. Cutover checklist:
-   docs/DEPLOY.md.
+   dispatch), Vercel ONE-Flask-app deployment (`api/app.py` + pyproject
+   entrypoint; CRON_SECRET-guarded cycle route, single-flight locks) +
+   hosted dashboard, cron-job.org 1-min external trigger. GitHub Actions
+   scheduler REJECTED for time-sensitive runs (measured hours-late platform
+   delays — see CHANGELOG); scan.yml kept as screening fallback. Cutover
+   checklist: docs/DEPLOY.md.
 2. ✅ **Slippage realism pass** — DONE 2026-12-26: liquidity-aware model
    (`estimate_slippage_pct`: CPMM impact × multiplier + overhead) used in
    paper fills and the round-trip guard; 2026-12-27 upgraded to REAL Jupiter

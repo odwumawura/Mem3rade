@@ -276,24 +276,35 @@ see `docs/AUDIT.md` § security.
 Payload builders live in shared `json_payload(conn, path, qs)` and are
 reused by the serverless functions (§13) — never fork the payloads.
 
-## 13. Serverless cycle path (api/ + vercel.json) — Path A
+## 13. Serverless cycle path (api/app.py + pyproject.toml) — Path A
 
-The same codebase runs on Vercel as Python ASGI functions (`api/_lib.py`
-builds one app per endpoint; imports src/ + dashboard/ via sys.path).
+The same codebase runs on Vercel as ONE Python backend Function (Flask,
+WSGI, Fluid compute — requests run as threads on a warm instance).
+Entrypoint: `[tool.vercel] entrypoint = "api.app:app"` in pyproject.toml;
+vercel.json sets maxDuration 30 and excludes tests/docs/data from the
+bundle. (The old per-file `api/*.py` model is DEAD — Vercel's current
+Python runtime requires a single framework app; multiple `app` variables
+fail the build with FLASK_ENTRYPOINT_NOT_FOUND.)
 
-- `api/cron-run.py` — the cycle trigger: validates `CRON_SECRET`
-  (query `?secret=` or `x-cron-secret` header) → takes a single-flight
-  lock (`risk_state.cycle_lock_until`, 90 s) so overlapping 1-min pings
-  return `{"skipped": true}` instead of double-buying → `Engine(cfg).run_cycle()`
-  (one full cycle: digest → exits → scan) → JSON summary incl. LLM breaker
-  state. `BOT_MAX_CANDIDATES` caps per-invocation discovery load.
-- `api/dashboard.py` + `api/{status,reports,positions,trades,stats,blacklist}.py`
-  — read-only dashboard/data APIs over the same `json_payload()`.
-- `vercel.json` — functions cap 30 s (Hobby max), `/` → dashboard,
-  `/api/scan` → cron-run rewrites.
+- `GET /api/cron-run` — the cycle trigger: validates `CRON_SECRET`
+  (query `?secret=` takes precedence, then `x-cron-secret` header, then
+  `Authorization: Bearer`) → single-flight locks (in-instance
+  `threading.Lock` + DB `risk_state.cycle_lock_until` 90 s) so overlapping
+  1-min pings return `{"skipped": true}` instead of double-buying →
+  lazy-imports `Engine`, runs `run_cycle()` (digest → exits → scan) → JSON
+  summary incl. LLM breaker state. `BOT_MAX_CANDIDATES` caps per-invocation
+  discovery load. Engine is imported LAZILY so page/data requests never pay
+  the import cost.
+- `GET /` — the dashboard PAGE; `GET /api/{status,reports,positions,trades,
+  stats,blacklist}` — shared `json_payload()`; `POST /api/scan` — friendly
+  no-op (cloud scans are cron-driven); `GET /setup` — explains that cloud
+  keys live in Vercel env vars.
 - DB: `get_conn()` picks Turso when `TURSO_DATABASE_URL`/`TURSO_AUTH_TOKEN`
-  are set (Vercel env vars), else local SQLite. Triggered externally by
-  cron-job.org every minute (Vercel Hobby cron is daily-only).
-- Setup/keys: `/setup` exists ONLY on the local dashboard; cloud secrets
-  are Vercel environment variables (user-managed).
+  are set (Vercel env vars); else SQLite at `BOT_DB_PATH` (Vercel default
+  `/tmp/bot.db`, ephemeral — dev only). Triggered externally by cron-job.org
+  every minute.
+- Setup/keys: the /setup FORM exists only on the local dashboard; cloud
+  secrets are Vercel environment variables (user-managed).
+- GOTCHA: use `cfg()` (singleton) in request handlers — `load_config()`
+  re-creates the Config on every call.
 

@@ -54,7 +54,7 @@ deliberately unimplemented scaffold behind a hard guard.
 | key entry / secrets UX | `dashboard/server.py` SETUP_FIELDS + `update_env` + `scripts/check_keys.py` | keys are masked everywhere; never log or echo values; blank=unchanged, clear-checkbox clears |
 | git push / PAT | `scripts/git_push.py` (reads GITHUB_PAT/GITHUB_REPO from .env) | token-bearing remote must be REMOVED after push (sanitized); PAT never printed; `.github/workflows/scan.yml` must stay secret-free (keys = repo secrets) |
 | Turso / cloud DB | `src/db_remote.py` + `get_conn()` dispatch in `src/db.py` | backend switches ONLY on `TURSO_DATABASE_URL`+`TURSO_AUTH_TOKEN` env; schema init must stay idempotent (CREATE IF NOT EXISTS + ALTERs) — it runs on both backends; local `data/bot.db` stays the run of record until cutover |
-| serverless cycle | `api/_lib.py` + `api/cron-run.py` + `vercel.json` | endpoint must stay CRON_SECRET-guarded; single-flight lock (`cycle_lock_until`) prevents overlapping 1-min pings from double-buying; one cycle per invocation |
+| serverless cycle | `api/app.py` (ONE Flask entrypoint) + `pyproject.toml` + `vercel.json` | Vercel Python runtime requires a SINGLE framework app named `app` — never add another `app` variable in api/ or the build fails (FLASK_ENTRYPOINT_NOT_FOUND); endpoint must stay CRON_SECRET-guarded; single-flight locks (threading + `cycle_lock_until`) prevent overlapping 1-min pings from double-buying; Engine imported lazily; use `cfg()` not `load_config()` in handlers |
 | daily digest | `engine._daily_digest_if_new_day` | guard is DB-persisted (`digest_sent_YYYYMMDD`, set only on notifier success) — never go back to in-memory day tracking (breaks stateless serverless); tests must hard-disable the notifier |
 | paper fill costs | `src/execution/paper.py::_fill_costs` + `src/sources/jupiter.py` | Jupiter hosts change — client tries lite-api then legacy v6; real-quote path must NOT add dex fee (pool fees are inside the route) |
 | DB schema | `src/db.py` `_init` + the ALTER TABLE migration block | bump `docs/CHANGELOG.md`; never ship a breaking migration without the ALTER fallback |
@@ -122,7 +122,8 @@ python tests/test_offline.py                          # 2. end-to-end offline (n
 python tests/test_emergency_exits.py                  # 3. dev-sell/stall exits (stubbed Helius)
 python tests/test_llm_hardening.py                    # 4. LLM breaker/budget/cache
 python tests/test_db_remote.py                        # 5. Turso shim + backend dispatch (mock server)
-python bot.py --once                                  # 6. one REAL scan (hits live APIs)
+python tests/test_vercel_app.py                       # 6. Vercel Flask entrypoint (offline, test client)
+python bot.py --once                                  # 7. one REAL scan (hits live APIs)
 # 4. config.get misuse scan (must print nothing):
 python - <<'EOF'
 import ast, pathlib

@@ -16,11 +16,13 @@ from .models import Chain, TokenReport, Trade, Position
 DEFAULT_DB = os.path.join(os.path.dirname(os.path.dirname(__file__)), "data", "bot.db")
 
 
-def get_conn(path: str = DEFAULT_DB):
+def get_conn(path: str = None):
     """Returns the DB connection for the active backend:
     - TURSO_DATABASE_URL + TURSO_AUTH_TOKEN set -> Turso (cloud, HTTP libsql)
-    - otherwise -> local SQLite file (default; the paper run of record)
+    - otherwise -> local SQLite file (default; the paper run of record).
+      BOT_DB_PATH env var overrides the local file (Vercel uses /tmp/bot.db).
     Schema init runs on both (idempotent CREATE IF NOT EXISTS + ALTERs)."""
+    path = path or os.environ.get("BOT_DB_PATH") or DEFAULT_DB
     turso_url = os.environ.get("TURSO_DATABASE_URL", "").strip()
     turso_token = os.environ.get("TURSO_AUTH_TOKEN", "").strip()
     if not turso_url:

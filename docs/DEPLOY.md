@@ -29,27 +29,30 @@ Telegram alerts (same notifier as local)
 
 - **Turso** = managed libSQL (SQLite over HTTP). Free tier is ample for a
   paper run (5 GB, plenty of row reads).
-- **Vercel** Hobby hosts the cycle endpoint + the dashboard. A cycle takes
-  ~3–10 s — comfortably inside the 30 s Hobby cap (set in `vercel.json`).
+- **Vercel** Hobby hosts the whole app as ONE Python Function (Flask, WSGI,
+  Fluid compute — concurrent requests share a warm instance). A cycle takes
+  ~3–10 s — comfortably inside the 30 s cap set in `vercel.json`.
 - **cron-job.org** pings the endpoint every minute (Vercel's own Hobby cron
-  runs only daily — useless here). Overlapping pings are safe: the cycle
-  takes a `cycle_lock_until` single-flight lock in the DB; a second ping
-  while one cycle runs returns `{"skipped": true}`.
+  runs only daily). Overlapping pings are safe: the cycle takes a
+  `cycle_lock_until` single-flight lock in the DB (plus an in-instance
+  thread lock) — a second ping while one cycle runs returns
+  `{"skipped": true}`.
 
 ### Code map (already built)
 
 | Piece | File | Notes |
 |---|---|---|
 | Turso client (sqlite3-compatible shim, HTTP) | `src/db_remote.py` | activated by env vars, zero new deps |
-| Backend dispatch | `src/db.py:get_conn()` | `TURSO_DATABASE_URL` set ⇒ Turso, else local SQLite |
+| Backend dispatch | `src/db.py:get_conn()` | `TURSO_DATABASE_URL` set ⇒ Turso; else SQLite file (`BOT_DB_PATH` override; `/tmp/bot.db` on Vercel) |
 | Shared one-cycle runner | `src/engine.py:run_cycle()` | used by local loop, `bot.py --once`, and the cloud endpoint |
-| Cycle endpoint | `api/cron-run.py` (+ `api/_lib.py`) | secret-guarded, single-flight |
-| Dashboard + data API | `api/dashboard.py`, `api/*.py` | same payloads as the local server |
-| Routing | `vercel.json` | `/` → dashboard, `/api/scan` → cron-run, 30 s function cap |
+| **Vercel entrypoint (ONE Flask app)** | `api/app.py` | routes: `/` (dashboard), `/setup` (explainer), 6 data APIs, `POST /api/scan` (no-op), `GET /api/cron-run` (secret-guarded cycle) |
+| Entrypoint declaration | `pyproject.toml` | `[tool.vercel] entrypoint = "api.app:app"` — REQUIRED or the build fails with FLASK_ENTRYPOINT_NOT_FOUND |
+| Function config | `vercel.json` | `functions.api/app.py`: maxDuration 30, excludeFiles for tests/docs/data |
 
-On the cloud dashboard, "Scan now" is a no-op (refreshes data only) — cloud
-scans are cron-driven. `/setup` exists only on the LOCAL dashboard; cloud
-secrets live in Vercel's environment variables.
+On the cloud dashboard, "Scan now" is a friendly no-op (returns ok, refreshes
+data) — cloud scans are cron-driven. `/setup` exists as a key-entry form only
+on the LOCAL dashboard; on cloud it explains that keys live in Vercel's
+environment variables.
 
 ### Cutover checklist (one time, ~15 minutes)
 

@@ -2,6 +2,7 @@
 requests>=2.31.0
 pyyaml>=6.0
 python-dotenv>=1.0.0
+flask>=3.0.0          # serverless entrypoint only (api/app.py on Vercel)
 
 # Dashboard is built on the stdlib http.server (no Flask needed) so the bot
 # runs with zero heavy dependencies. Uncomment if you prefer Flask:

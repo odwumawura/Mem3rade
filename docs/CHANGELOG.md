@@ -2,6 +2,46 @@
 
 Format: keep-an-ansible-style, newest first. Dates are UTC.
 
+## Unreleased (2026-12-28, evening) — Vercel build fix: ONE Flask entrypoint
+
+### Fixed
+- **Vercel build failure `FLASK_ENTRYPOINT_NOT_FOUND`** — the current Vercel
+  Python runtime builds backend projects as ONE framework app; our 8 raw-ASGI
+  `api/*.py` files (plus dashboard/server.py's `Handler`) were detected as 9
+  competing entrypoints and the build refused to pick. Verified against
+  vercel.com docs (frameworks/backend/flask): only Flask (WSGI) / FastAPI
+  (ASGI) instances named `app` are accepted; entrypoint auto-locations are
+  app.py/index.py/server.py/main.py in root+src/+app/, custom via
+  `[tool.vercel] entrypoint` in pyproject.toml.
+
+### Changed
+- **Consolidated `api/` into ONE Flask app** (`api/app.py`) — routes `/`
+  (dashboard page), `/setup` (cloud explainer — keys live in Vercel env
+  vars, no key form), the 6 data APIs (shared `json_payload()`), `POST
+  /api/scan` (friendly no-op: cloud scans are cron-driven), and `GET
+  /api/cron-run` (CRON_SECRET-guarded cycle). Deleted api/_lib.py + the 8
+  thin endpoint files (build ambiguity source).
+- **`pyproject.toml`** — declares `[tool.vercel] entrypoint = "api.app:app"`.
+- **`vercel.json`** — functions key is now the entrypoint FILE (`api/app.py`):
+  maxDuration 30, excludeFiles `{tests,docs,data,scripts,reports,.github}`
+  (data/ exclusion also keeps the local DB out of the cloud bundle).
+- **`requirements.txt`** — added `flask>=3.0.0` (entrypoint-only dep; local
+  dashboard still runs on stdlib http.server, unchanged).
+- **`src/db.py get_conn()`** — `BOT_DB_PATH` env override for the local-file
+  fallback; `api/app.py` defaults it to `/tmp/bot.db` (serverless has no
+  writable project dir; real deployments use Turso and never hit this).
+- Handler uses `cfg()` (singleton) not `load_config()` (re-creates Config
+  per call) + a same-instance `threading.Lock` alongside the DB
+  `cycle_lock_until` lock (Fluid compute runs requests as threads on one
+  warm instance; DB lock covers cross-instance overlap).
+
+### Added
+- **`tests/test_vercel_app.py`** — 8 offline scenarios via Flask test
+  client: page + no-store, cloud /setup explainer, all 6 data endpoints,
+  POST /api/scan no-op, secret gate (absent/wrong/precedence/unset ⇒ 403),
+  single-flight lock ⇒ `{"skipped": true}` with proof Engine was NEVER
+  imported, 404s. AGENTS verification list now has 6 test commands.
+
 ## Unreleased (2026-12-28, later) — Path A build: Vercel + Turso + cron-job.org
 
 ### Decision

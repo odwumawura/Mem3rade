@@ -1,13 +1,9 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "functions": {
-    "api/*.py": {
+    "api/app.py": {
       "maxDuration": 30,
-      "includeFiles": "{src,dashboard}/**"
+      "excludeFiles": "{tests/**,docs/**,data/**,scripts/**,reports/**,.github/**}"
     }
-  },
-  "rewrites": [
-    { "source": "/", "destination": "/api/dashboard" },
-    { "source": "/api/scan", "destination": "/api/cron-run" }
-  ]
+  }
 }
