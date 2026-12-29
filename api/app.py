@@ -127,6 +127,10 @@ if _IMPORT_ERROR is None:
         # 403s DISTINGUISH "unset" from "mismatch" (neither leaks the value):
         # cron-job.org's execution log shows the body, so misconfig is a
         # one-look diagnosis instead of guesswork.
+        auth = request.headers.get("Authorization") or ""
+        via = ("header" if (request.headers.get("x-cron-secret")
+                            or auth.startswith("Bearer ")) else "query")
+        provided = _provided_secret()
         if not secret:
             return jsonify({
                 "ok": False, "error": "bad or missing cron secret",
@@ -134,14 +138,31 @@ if _IMPORT_ERROR is None:
                           "Vercel → Settings → Environment Variables, then "
                           "Redeploy (env changes need a fresh deployment)",
             }), 403
-        if _provided_secret() != secret:
-            return jsonify({
+        if provided != secret:
+            body = {
                 "ok": False, "error": "bad or missing cron secret",
-                "detail": "secret MISMATCH — the ?secret= in your cron URL "
-                          "differs from the server value (check trailing "
-                          "spaces, case, special characters; alphanumeric "
-                          "secrets are safest in a query string)",
-            }), 403
+                "detail": "secret MISMATCH — the value sent does not equal "
+                          "the server value (check trailing spaces, case, "
+                          "special characters; alphanumeric secrets are "
+                          "safest, or send it as an X-Cron-Secret HEADER "
+                          "instead of ?secret=)",
+            }
+            if request.args.get("debug") == "1":
+                # TEMPORARY diagnostic: echoes only the CALLER'S OWN value
+                # (length/first3/last3) + the server value's LENGTH — never
+                # the server secret itself. Remove after setup is fixed.
+                body["debug"] = {
+                    "via": via,
+                    "provided_length": len(provided),
+                    "provided_first3": provided[:3],
+                    "provided_last3": provided[-3:],
+                    "server_length": len(secret),
+                    "hint": "provided_first3/last3 show what ACTUALLY "
+                            "arrived (e.g. truncated at '&' or '#', '+' "
+                            "decoded as space); server_length vs "
+                            "provided_length exposes trailing spaces",
+                }
+            return jsonify(body), 403
 
         if not _CYCLE_THREAD_LOCK.acquire(blocking=False):
             return jsonify({"ok": True, "skipped": True,
