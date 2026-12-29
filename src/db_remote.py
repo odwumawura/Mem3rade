@@ -61,10 +61,27 @@ class TursoError(sqlite3.OperationalError):
     'duplicate column') work transparently on the Turso backend."""
 
 
+class TursoRow(dict):
+    """A result row: dict access r["col"] AND positional access r[0]
+    (sqlite3.Row compatibility — src/stats.py and friends use both)."""
+
+    def __init__(self, cols: List[str], values: List[Any]):
+        super().__init__(zip(cols, values))
+        self._values = tuple(values)
+
+    def __getitem__(self, k):
+        if isinstance(k, int):
+            return self._values[k]
+        return super().__getitem__(k)
+
+    def keys(self):
+        return super().keys()
+
+
 class TursoCursor:
     def __init__(self, cols: List[str], rows: List[List[Any]]):
         self._cols = cols
-        self._rows = [dict(zip(cols, r)) for r in rows]
+        self._rows = [TursoRow(cols, r) for r in rows]
         self._i = 0
 
     def fetchone(self) -> Optional[Dict]:

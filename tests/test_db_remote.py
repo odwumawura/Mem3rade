@@ -79,14 +79,15 @@ c = TursoConn("libsql://mydb-myorg.aws-eu-central-1.turso.io", "tok")
 assert c.url == "https://mydb-myorg.aws-eu-central-1.turso.io", c.url
 print("   ✔ url normalization ok:", c.url)
 
-print("2. dict-row access + fetchall + iteration")
+print("2. dict-row access + positional access + fetchall + iteration")
 conn.execute("INSERT INTO t (a) VALUES (?)", [1])
 cur = conn.execute("SELECT * FROM t WHERE a = ?", [7])
 rows = cur.fetchall()
 assert rows[0]["v"] == "7"
+assert rows[0][0] == "7"          # positional (sqlite3.Row compatibility)
 it = list(conn.execute("SELECT ?", [1]))
-assert len(it) == 1 and it[0]["v"] == "1"
-print("   ✔ cursor API works (fetchone/fetchall/iter)")
+assert len(it) == 1 and it[0]["v"] == "1" and it[0][0] == "1"
+print("   ✔ cursor API works (fetchone/fetchall/iter, dict + positional)")
 
 print("3. PRAGMA statements are swallowed (Turso has none)")
 conn.execute("PRAGMA journal_mode=WAL")
