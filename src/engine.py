@@ -208,6 +208,16 @@ class Engine:
         starting = float(self.config.get("risk", "starting_bankroll_usd", default=1000))
         open_n = len(get_open_positions(self.conn))
 
+        # risk gate: never hold two CONCURRENT positions on the same token
+        # (seen live in run-2: same token entered twice within seconds)
+        for p in get_open_positions(self.conn):
+            if p["chain"] == c.chain.value and p["address"] == c.address:
+                logger.info("risk gate blocked duplicate entry on %s "
+                            "(position already open)", c.symbol)
+                report.reasons.append("risk gate: duplicate position already open")
+                report.decision = "WATCH"
+                return
+
         gate = self.risk.can_enter(starting, open_n, c.key)
         if not gate.allowed:
             logger.info("risk gate blocked entry on %s: %s", c.symbol, gate.reason)

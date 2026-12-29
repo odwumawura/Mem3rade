@@ -123,7 +123,8 @@ python tests/test_emergency_exits.py                  # 3. dev-sell/stall exits 
 python tests/test_llm_hardening.py                    # 4. LLM breaker/budget/cache
 python tests/test_db_remote.py                        # 5. Turso shim + backend dispatch (mock server)
 python tests/test_vercel_app.py                       # 6. Vercel Flask entrypoint (offline, test client)
-python bot.py --once                                  # 7. one REAL scan (hits live APIs)
+python tests/test_duplicate_guard.py                  # 7. no two concurrent positions on one token
+python bot.py --once                                  # 8. one REAL scan (hits live APIs)
 # 4. config.get misuse scan (must print nothing):
 python - <<'EOF'
 import ast, pathlib

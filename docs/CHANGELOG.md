@@ -2,6 +2,21 @@
 
 Format: keep-an-ansible-style, newest first. Dates are UTC.
 
+## Unreleased (2026-12-29) — duplicate-entry risk gate (before cloud trading starts)
+
+### Added
+- **Duplicate-position guard in `Engine._enter`** — a BUY is refused with
+  `risk gate: duplicate position already open` when an OPEN position on the
+  same chain+address exists. Seen live in run-2 (2026-12-29): "Max" was
+  entered twice within seconds — nothing checked concurrent same-token
+  exposure. This is a risk-management gate (exempt from the n≥30 tuning
+  freeze), shipped BEFORE the cloud cron starts trading so the fresh Turso
+  run has it from trade #1.
+- **`tests/test_duplicate_guard.py`** — control enter (different token →
+  BUY), duplicate refuse (same chain+address → WATCH, no new position/
+  trade rows), chain-identity check (same address string on another chain
+  → allowed). AGENTS verification list updated.
+
 ## Unreleased (2026-12-28, night) — CLOUD LIVE: Turso runtime fixes + self-diagnosing entrypoint
 
 ### Achieved
