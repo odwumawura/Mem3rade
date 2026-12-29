@@ -124,9 +124,24 @@ if _IMPORT_ERROR is None:
     def cron_run():
         config = get_cfg()
         secret = (config.secrets.get("CRON_SECRET") or "").strip()
-        if not secret or _provided_secret() != secret:
-            return jsonify({"ok": False,
-                            "error": "bad or missing cron secret"}), 403
+        # 403s DISTINGUISH "unset" from "mismatch" (neither leaks the value):
+        # cron-job.org's execution log shows the body, so misconfig is a
+        # one-look diagnosis instead of guesswork.
+        if not secret:
+            return jsonify({
+                "ok": False, "error": "bad or missing cron secret",
+                "detail": "CRON_SECRET is NOT set on the server — add it in "
+                          "Vercel → Settings → Environment Variables, then "
+                          "Redeploy (env changes need a fresh deployment)",
+            }), 403
+        if _provided_secret() != secret:
+            return jsonify({
+                "ok": False, "error": "bad or missing cron secret",
+                "detail": "secret MISMATCH — the ?secret= in your cron URL "
+                          "differs from the server value (check trailing "
+                          "spaces, case, special characters; alphanumeric "
+                          "secrets are safest in a query string)",
+            }), 403
 
         if not _CYCLE_THREAD_LOCK.acquire(blocking=False):
             return jsonify({"ok": True, "skipped": True,
