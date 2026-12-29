@@ -82,6 +82,13 @@ class TursoConn:
     """sqlite3-compatible facade for one Turso database."""
 
     def __init__(self, url: str, auth_token: str, timeout: int = 20):
+        url = url.strip()
+        # Turso hands out libsql:// URLs; its Hrana-over-HTTP endpoint is the
+        # https:// form of the same host (requests cannot speak libsql://)
+        if url.startswith("libsql://"):
+            url = "https://" + url[len("libsql://"):]
+        elif url.startswith("wss://"):
+            url = "https://" + url[len("wss://"):]
         self.url = url.rstrip("/")
         self.auth_token = auth_token
         self.timeout = timeout

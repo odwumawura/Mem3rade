@@ -71,6 +71,11 @@ row = conn.execute("SELECT ?", ["hello"]).fetchone()
 assert row["v"] == "hello", row
 print("   ✔ SELECT 1 ok; arg encoded/decoded correctly")
 
+print("1b. libsql:// URL scheme rewritten to https:// (requests can't do libsql)")
+c = TursoConn("libsql://mydb-myorg.aws-eu-central-1.turso.io", "tok")
+assert c.url == "https://mydb-myorg.aws-eu-central-1.turso.io", c.url
+print("   ✔ url normalization ok:", c.url)
+
 print("2. dict-row access + fetchall + iteration")
 conn.execute("INSERT INTO t (a) VALUES (?)", [1])
 cur = conn.execute("SELECT * FROM t WHERE a = ?", [7])
