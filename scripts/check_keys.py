@@ -148,6 +148,36 @@ def check_github(cfg) -> tuple[str, str]:
         return "error", str(e)[:80]
 
 
+def check_github2(cfg) -> tuple[str, str]:
+    """Secondary repo (the 'both repos active' drill): GITHUB2_PAT +
+    GITHUB2_REPO — this project is mirrored into <repo>/Mem3rade/ on every
+    push; the target repo keeps its own project/history."""
+    pat = cfg.secrets.get("GITHUB2_PAT", "")
+    repo = cfg.secrets.get("GITHUB2_REPO", "")
+    if not pat and not repo:
+        return "missing", ("optional — paste a second PAT + repo on the 🔑 "
+                           "page to mirror Mem3rade/ into your other "
+                           "project on every push")
+    if not pat or not repo:
+        return "missing", "set BOTH GITHUB2_PAT and GITHUB2_REPO"
+    h = {"Authorization": f"Bearer {pat}",
+         "Accept": "application/vnd.github+json"}
+    try:
+        r = requests.get(f"https://api.github.com/repos/{repo}", headers=h,
+                         timeout=12)
+        if r.status_code == 404:
+            return "invalid", f"{repo}: not found — check user/name"
+        if r.status_code != 200:
+            return "invalid", f"{repo}: HTTP {r.status_code} — token rejected?"
+        perms = (r.json() or {}).get("permissions") or {}
+        if not perms.get("push"):
+            return "invalid", (f"{repo}: token has NO push permission — "
+                               "fine-grained token needs Contents read/write")
+        return "ok", f"{repo}: push OK — Mem3rade/ mirror will land here"
+    except Exception as e:
+        return "error", f"network: {type(e).__name__}"
+
+
 def check_helius(cfg) -> tuple[str, str]:
     key = cfg.secrets.get("HELIUS_API_KEY", "")
     url = cfg.secrets.get("HELIUS_RPC_URL", "")
@@ -210,6 +240,8 @@ def main() -> None:
     rows.append(("HELIUS", s, d))
     s, d = check_github(cfg)
     rows.append(("GITHUB", s, d))
+    s, d = check_github2(cfg)
+    rows.append(("GITHUB2", s, d))
     for name, unlocks in (("BIRDEYE", "optional price/holder enrichment"),
                           ("GMGN", "optional wallet/curve intel"),
                           ("RUGCHECK", "optional rate-limit headroom")):

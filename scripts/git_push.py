@@ -110,6 +110,9 @@ def main() -> None:
     ap.add_argument("--to-secondary", action="store_true",
                     help="push a copy into <GITHUB2_REPO>/Mem3rade/ using "
                          "GITHUB2_PAT (target keeps its own project)")
+    ap.add_argument("--no-secondary", action="store_true",
+                    help="skip the automatic secondary-repo mirror that "
+                         "normally follows the primary push")
     ap.add_argument("--dry-run", action="store_true",
                     help="with --to-secondary: build + stage the copy but "
                          "do NOT push")
@@ -172,6 +175,24 @@ def main() -> None:
           f"branch {sh(['git', 'rev-parse', '--abbrev-ref', 'HEAD'])}")
     print("✔ sanitized: token-bearing remote removed; token lives only in "
           f".env ({mask(pat)}) and was never printed")
+
+    # BOTH REPOS ACTIVE: when secondary keys are configured, mirror the
+    # project into <GITHUB2_REPO>/Mem3rade/ right after every primary push.
+    # A secondary failure must NEVER fail the primary push.
+    if not args.no_secondary:
+        pat2 = (cfg.secrets.get("GITHUB2_PAT") or "").strip()
+        repo2 = (cfg.secrets.get("GITHUB2_REPO") or "").strip()
+        if pat2 and repo2:
+            print("· secondary repo configured — mirroring Mem3rade/…")
+            try:
+                push_secondary(repo2, pat2)
+            except SystemExit as e:
+                print(f"⚠ secondary push skipped (primary unaffected): {e}")
+            except Exception as e:
+                print(f"⚠ secondary push FAILED (primary unaffected): {e}")
+        else:
+            print("· secondary repo not configured (GITHUB2_PAT/GITHUB2_REPO "
+                  "on the 🔑 page) — primary repo only")
 
 
 def time_utc() -> str:

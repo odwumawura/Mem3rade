@@ -10,6 +10,13 @@ Format: keep-an-ansible-style, newest first. Dates are UTC.
   a TEMP clone deleted in `finally`, is never printed. Dry-run does
   clone+copy+stage and pushes nothing (61-file staging verified against
   the primary repo as target).
+- **BOTH-REPOS-ACTIVE default (user decision)** — every primary push now
+  AUTO-mirrors into `<GITHUB2_REPO>/Mem3rade/` when GITHUB2 keys are set
+  (`--no-secondary` opts out); secondary failure/warning never fails the
+  primary push (SystemExit + Exception both caught — tested with an
+  invalid token). `check_keys.py` gained a GITHUB2 row (preflight: repo
+  exists + push permission). Until the user pastes GITHUB2_PAT/GITHUB2_REPO
+  on the 🔑 page, pushes report "secondary repo not configured".
 - **Token-2022 dangerous-extension gate** (`reject_token_2022_danger`,
   default ON) — RugCheck risks scanned for transfer fee/hook, permanent
   delegate, pausable, non-transferable, default-frozen; covered by
