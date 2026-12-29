@@ -23,23 +23,26 @@ class MockTurso(BaseHTTPRequestHandler):
     def do_POST(self):
         length = int(self.headers.get("Content-Length") or 0)
         body = json.loads(self.rfile.read(length) or b"{}")
-        if self.path == "/v2/execute":
-            sql = body.get("sql", "")
-            args = body.get("args") or []
-            if "BOOM" in sql:
-                payload = _err("boom: simulated provider error")
-            elif sql.startswith("SELECT"):
-                # echo the first arg so tests can verify encoding round-trips
-                first = args[0]["value"] if args else None
-                payload = _ok([{"name": "v"}], [[{"type": "text", "value": str(first)}]])
-            elif sql.startswith("PRAGMA"):
-                payload = _err("PRAGMA not supported")   # must be swallowed upstream
-            else:
-                payload = _ok([], [])
-            self._send({"results": [payload]})
-        elif self.path == "/v2/pipeline":
-            n = len(body.get("requests") or [])
-            self._send({"results": [_ok([], []) for _ in range(n)]})
+        if self.path == "/v2/pipeline":   # the ONLY endpoint the platform exposes
+            results = []
+            for req in body.get("requests") or []:
+                if req.get("type") == "close":
+                    results.append({"type": "ok", "response": {"type": "close"}})
+                    continue
+                stmt = req.get("stmt") or {}
+                sql, args = stmt.get("sql", ""), stmt.get("args") or []
+                if "BOOM" in sql:
+                    results.append(_err("boom: simulated provider error"))
+                elif sql.startswith("SELECT"):
+                    # echo the first arg so tests can verify encoding round-trips
+                    first = args[0]["value"] if args else None
+                    results.append(_ok([{"name": "v"}],
+                                       [[{"type": "text", "value": str(first)}]]))
+                elif sql.startswith("PRAGMA"):
+                    results.append(_err("PRAGMA not supported"))  # swallowed upstream
+                else:
+                    results.append(_ok([], []))
+            self._send({"results": results})
         else:
             self._send({"error": "unknown path"})
 

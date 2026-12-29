@@ -24,12 +24,14 @@ from .log import logger
 
 
 def _encode_arg(v: Any) -> Dict:
+    # Hrana v2 JSON: integer values are STRINGS (precision safety), floats
+    # are JSON numbers (docs.turso.tech/sdk/http/reference)
     if v is None:
         return {"type": "null", "value": None}
     if isinstance(v, bool):
-        return {"type": "integer", "value": int(v)}
+        return {"type": "integer", "value": str(int(v))}
     if isinstance(v, int):
-        return {"type": "integer", "value": int(v)}
+        return {"type": "integer", "value": str(v)}
     if isinstance(v, float):
         return {"type": "float", "value": float(v)}
     if isinstance(v, bytes):
@@ -108,7 +110,8 @@ class TursoConn:
     def _parse_result(self, result: Dict) -> Tuple[List[str], List[List[Any]]]:
         res = result.get("response") or {}
         if result.get("type") == "error":
-            raise TursoError(str((result.get("error") or {}).get("message", ""))[:200])
+            err = result.get("error") or {}
+            raise TursoError(str(err.get("message") or err)[:200])
         rr = res.get("result") or {}
         cols = [c.get("name", "") for c in rr.get("cols") or []]
         rows = [[_decode_cell(c) for c in row] for row in rr.get("rows") or []]
@@ -118,36 +121,42 @@ class TursoConn:
     def execute(self, sql: str, params: Optional[List[Any]] = None) -> TursoCursor:
         if sql.strip().upper().startswith("PRAGMA"):
             return TursoCursor([], [])          # not supported remotely: no-op
-        body: Dict[str, Any] = {"sql": sql}
+        stmt: Dict[str, Any] = {"sql": sql}
         if params:
-            body["args"] = [_encode_arg(p) for p in params]
+            stmt["args"] = [_encode_arg(p) for p in params]
+        # the platform exposes ONLY /v2/pipeline (single statements included);
+        # self-contained request: execute + close (no baton continuity needed)
+        body: Dict[str, Any] = {"requests": [
+            {"type": "execute", "stmt": stmt},
+            {"type": "close"},
+        ]}
         try:
-            data = self._post("/v2/execute", body)
+            data = self._post("/v2/pipeline", body)
         except TursoError:
             raise
         except Exception as e:
             raise TursoError(f"request failed: {e}") from e
         first = (data.get("results") or [{}])[0]
         if first.get("type") != "ok":
-            raise TursoError(str(first.get("error"))[:200])
+            err = first.get("error") or {}
+            raise TursoError(str(err.get("message") or err)[:200])
         cols, rows = self._parse_result(first)
         return TursoCursor(cols, rows)
 
     def executescript(self, script: str) -> None:
         stmts = [s.strip() for s in script.split(";") if s.strip()]
+        stmts = [s for s in stmts if not s.upper().startswith("PRAGMA")]
         if not stmts:
             return
         requests_body = {"requests": [
             {"type": "execute", "stmt": {"sql": s}} for s in stmts
-            if not s.strip().upper().startswith("PRAGMA")
-        ]}
-        if not requests_body["requests"]:
-            return
+        ] + [{"type": "close"}]}
         data = self._post("/v2/pipeline", requests_body)
         for res in data.get("results") or []:
             if res.get("type") != "ok":
                 # CREATE TABLE IF NOT EXISTS races can fail benignly; surface others
-                msg = str((res.get("error") or {}).get("message", ""))[:150]
+                err = res.get("error") or {}
+                msg = str(err.get("message") or err)[:150]
                 if "already exists" in msg.lower():
                     continue
                 raise TursoError(msg)
