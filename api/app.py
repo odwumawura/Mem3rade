@@ -87,9 +87,20 @@ if _IMPORT_ERROR is None:
     def data_api():
         from dashboard.server import json_payload
         qs = {k: request.args.getlist(k) for k in request.args}
-        conn = get_conn()
+        try:
+            conn = get_conn()
+        except Exception as e:
+            logger.exception("get_conn failed for %s", request.path)
+            return jsonify({"error_type": type(e).__name__,
+                            "error": str(e)[:300]}), 500
         try:
             return jsonify(json_payload(conn, request.path, qs))
+        except Exception as e:
+            # surfaced (class + short message) so serverless 500s are
+            # diagnosable from the response; full trace goes to stdout logs
+            logger.exception("data api failed: %s", request.path)
+            return jsonify({"error_type": type(e).__name__,
+                            "error": str(e)[:300]}), 500
         finally:
             conn.close()
 
