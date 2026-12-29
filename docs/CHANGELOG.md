@@ -2,6 +2,53 @@
 
 Format: keep-an-ansible-style, newest first. Dates are UTC.
 
+## Unreleased (2026-12-28, night) — CLOUD LIVE: Turso runtime fixes + self-diagnosing entrypoint
+
+### Achieved
+- **mem3rade.vercel.app is live and fully serving**: dashboard, /setup
+  explainer, all 6 data APIs, and the CRON_SECRET-guarded `/api/cron-run`
+  (403 without secret) — on the Turso cloud DB (schema auto-created on
+  first request). User set `TURSO_DATABASE_URL` + `TURSO_AUTH_TOKEN` in
+  Vercel env vars themselves. Remaining: `CRON_SECRET` check + cron-job.org
+  1-min GET.
+
+### Fixed (debugged LIVE via the self-diagnosing entrypoint — see Added)
+1. **Vercel installs deps from pyproject.toml (uv) when it exists —
+   requirements.txt is silently ignored.** Our pyproject had only
+   `[tool.vercel]` → zero deps installed → every route 500'd
+   `FUNCTION_INVOCATION_FAILED` (import of `flask` failed). Fix: full
+   `[project]` table (name/version/requires-python/dependencies) +
+   `[tool.uv] package = false` + committed `uv.lock`. requirements.txt kept
+   for local/Actions; SYNC WARNING comment in both files.
+2. **`libsql://` scheme unsupported by `requests`** — Turso hands out
+   `libsql://` URLs; the shim now rewrites to `https://` (same host) in
+   TursoConn.__init__ (also `wss://`).
+3. **Turso platform exposes ONLY `POST /v2/pipeline`** — `/v2/execute`
+   returns 404 `route not found`. execute() now sends one self-contained
+   pipeline (execute + close op, no baton continuity). Integer args are
+   JSON **strings** per Hrana v2 (floats are numbers).
+4. **`TursoError` now subclasses `sqlite3.OperationalError`** — the `_init`
+   migration loop (`except sqlite3.OperationalError: pass` for duplicate
+   columns) works transparently on the remote backend.
+5. **`TursoRow` (dict subclass) supports BOTH dict and positional access** —
+   `row[0]` (used by src/stats.py) worked on sqlite3.Row, crashed with
+   KeyError on plain dicts.
+
+### Added
+- **Self-diagnosing entrypoint**: `api/app.py` wraps ALL imports; on import
+  failure `app` becomes a raw WSGI app whose every route returns the real
+  traceback + bundle listing (root/src/dashboard). This converted an opaque
+  `FUNCTION_INVOCATION_FAILED` into a one-curl diagnosis (found bug #1).
+  Data routes also surface `error_type` + short message in 500 bodies
+  (full trace to stdout logs).
+- `tests/test_db_remote.py` updated: libsql→https rewrite, pipeline-only
+  mock (matches real platform), TursoError-as-OperationalError assertion,
+  positional row access.
+
+### Docs
+- AGENTS.md serverless row: pyproject-wins-deps lesson + self-diagnosis
+  tool; pyproject/requirements SYNC WARNING comments.
+
 ## Unreleased (2026-12-28, evening) — Vercel build fix: ONE Flask entrypoint
 
 ### Fixed
